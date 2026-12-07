@@ -8,7 +8,8 @@
     "links": "EVERY link and button on the site, grouped by page (everyPage = top bar, menu, footer and the phone's bottom Call/Book bar). Each has its own text and url, so each booking button can go to a different place: change one and the others stay as they are. A url can be a full web address (https://...) or a page on this site (/acupuncture/, /contact/). Entries with text but no url are Call, Email or Messenger buttons: they always use the phone number, email or Messenger link in clinic, and the number or email is shown with the text automatically (the narrow buttons in the phone's bottom bar, Call · Message · Book, show the text only, so keep those words short). The four home-page shortcut cards (homePage.quickBook, quickCall, quickDirections, quickMessenger) can have a phoneText: a shorter label used on phones, where the cards sit two by two without their small grey line. quickMessage (Send us a message) is used instead of quickMessenger if clinic.messenger is empty. topBarAddress is the address shown in the top bar (kept short so the bar fits on one line); the full address comes from clinic.address. Its url is also given to Google as the clinic's map. The other clinic is linked from three places, each set separately: topBarSisterClinic (top bar on every page; hidden on phones to save space), heroSisterClinic (the line under the main booking buttons on the home page) and homePage.sisterClinic (the Vetcare card in \"Two clinics, one team\"). footerFacebook's url is also given to Google as the clinic's Facebook page. The menu is a list: copy an item to add a menu link. app = the shortcuts shown when the installed app's icon is long-pressed on Android; the acupuncture shortcut must be a page on this site. Two links are fixed on purpose: the logo always goes to the home page, and the hidden \"Skip to content\" link for screen readers.",
     "hours": "24-hour times, e.g. \"19:00\" (shown as 7pm). For a closed day use \"closed\": true. schemaDays = English day names the row covers (used by Google). Hours appear in the top bar, contact section, footer and offline page.",
     "contactPage": "The Contact page (/contact/): headings, the wording above and below the message form, each field's label (fields), the button text, and the thank-you page shown after a message is sent (thanksTitle, thanksText). privacyPageText is the paragraph about the form on the Privacy page. The phone number and email are added automatically from clinic. Messages arrive in Netlify (Forms) and by email. messengerNote is the short question before the Messenger button above the form (\"Prefer Messenger?\"). Its links (Home, Book online, Google Maps, Privacy page, Back to the home page, and the wording of the two Messenger links) are under links.contactPage.",
-    "notices": "Messages shown in a bar at the very top of every page, for example Christmas hours or a closure. Each notice appears by itself on its \"from\" date and disappears by itself after its \"until\" date (Malta time), so notices can be added weeks ahead and need no extra publish to switch on or off. Dates are written year-month-day, e.g. \"2026-12-24\". \"show\": false switches a notice off completely. linkText and linkUrl are optional (both or neither). Several notices can be listed; all that are in date show. Copy an existing { ... } item to add one.",
+    "notices": "Messages shown in a bar at the very top of every page, for example Christmas hours or a closure. Each notice appears by itself on its \"from\" date and disappears by itself after its \"until\" date (Malta time), so notices can be added weeks ahead and need no extra publish to switch on or off. Dates are written year-month-day, e.g. \"2026-12-24\". \"show\": false switches a notice off completely. linkText and linkUrl are optional (both or neither). Several notices can be listed; all that are in date show. To add one, use \"Add a notice\" in the CMS (Notices & schedule; it has a ready-made Christmas & New Year notice), or write an item like { \"show\": true, \"from\": \"2026-12-20\", \"until\": \"2027-01-02\", \"text\": \"...\" }.",
+    "promotions": "Offers & news cards: offers, \"Did you know?\" cards, news and partner adverts. They appear in the home page carousel (under the four shortcut cards), on the Offers & news page (/offers/, linked from the footer) and, if chosen, on the acupuncture and contact pages. No pop-ups and nothing moves by itself. Each card: id = short name in small letters and dashes (its link is /offers/#id); show = true/false (on/off switch); type = offer, didyouknow, news or advert; label = optional badge wording (otherwise Offer / Did you know? / News / Partner offer); featured = true puts it first with an orange outline (use for the ongoing offer); title and text; photo = image name in src/assets/img, photoAlt = what the photo shows, photoFocus = top, center or bottom (which part of the photo to keep when it is cropped); buttonText and buttonUrl (both or neither); terms = the conditions, shown in full on the Offers page (other pages show \"Terms apply\"); from and until = dates like \"2026-12-31\" (Malta time), or \"\" for no start or no end date, so a card switches itself on and off without a publish; showEndDate = false hides \"Offer ends ...\"; pages = where it shows: \"home\" (the home page carousel), \"acupuncture\", \"contact\" (the Offers page always shows every card that is on). homeAutoplay = seconds before the carousel moves to the next card by itself (0 = only when the visitor uses the arrows, dots or swipes; it always pauses on hover or touch and never moves for visitors who ask for reduced motion). Keep offers about services and products, not prescription-only medicines (EU rules don't allow advertising those to pet owners). The list can be empty: then nothing shows, and the footer link to the Offers page and its sitemap entry only appear while at least one card is switched on. To add a card, use \"Add a card\" in the CMS (Offers & news).",
     "emergency": "The same message also appears in the first FAQ and in the \"Summer heat\" tip; update those too if it changes.",
     "vets": "Keep Dr. Andrew FIRST and Dr. Teresa SECOND: the home-page photo pair with the \"Vet / Not Vets\" arrows and the acupuncture page depend on this order. Further vets (e.g. Dr. Adam) go after them and appear in \"Meet our vets\". \"partner\": true marks the clinic partners (named in \"Two clinics, one team\"). Bios are empty (\"\") for now, so they are hidden; type a bio between the quotes to show it. photo = image name in src/assets/img. If Dr. Andrew's or Dr. Teresa's photo is replaced, ask Claude to redraw the arrows.",
     "bookOnline": "The \"What you can book online\" cards on the home page. Each card has its own button text and link (linkText, linkUrl), so if Provet gives a direct link for a booking type it can go here. notSure is the line under the cards; the phone number and email are added automatically. \"show\": false hides the section.",
@@ -65,6 +66,7 @@
       "footerBook": { "text": "Book online", "url": "https://my.provet.com/pawmedics-limited/pawmedics-limited" },
       "footerFacebook": { "text": "Facebook", "url": "https://www.facebook.com/vetsmalta" },
       "footerMessenger": { "text": "Messenger" },
+      "footerOffers": { "text": "Offers & news" },
       "footerPrivacy": { "text": "Privacy", "url": "/privacy/" },
       "phoneBarCall": { "text": "Call" },
       "phoneBarMessage": { "text": "Message" },
@@ -148,16 +150,20 @@
       "closed": true
     }
   ],
-  "notices": [
-    {
-      "show": false,
-      "from": "2026-12-20",
-      "until": "2027-01-02",
-      "text": "Christmas and New Year: our opening hours change over the holidays. Please call us before visiting.",
-      "linkText": "See opening hours",
-      "linkUrl": "/contact/#hours"
-    }
-  ],
+  "notices": [],
+  "promotions": {
+    "show": true,
+    "homeTitle": "Offers & news",
+    "homeText": "What's on at PawMedics right now.",
+    "homeAutoplay": 0,
+    "otherPagesTitle": "Also at PawMedics",
+    "seeAllText": "See all offers",
+    "pageTitle": "Offers & news",
+    "pageIntro": "Current offers at PawMedics, and a few things you might not know we do.",
+    "noneText": "There are no offers running right now. For news and upcoming offers, follow us on",
+    "pageSmallPrint": "Offers apply at PawMedics in Swatar unless stated otherwise. If you have a question about an offer, just ask us.",
+    "items": []
+  },
   "emergency": {
     "text": "We don't run an out-of-hours service. During opening hours, call us and come straight in. When we're closed, please go to the government's National Veterinary Emergency Service clinic in Reggie Miller Square, Fgura."
   },
