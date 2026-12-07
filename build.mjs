@@ -38,6 +38,10 @@ const ICONS = {
   pin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  chevLeft: '<path d="m15 18-6-6 6-6"/>',
+  chevRight: '<path d="m9 18 6-6-6-6"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="m7 4 13 8-13 8z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -173,6 +177,99 @@ if (BOOK.show !== false) {
   if (!Array.isArray(BOOK.items)) stop("bookOnline.items must be a list [ ... ].");
   BOOK.items.forEach((b, i) => { if (!b.title || !b.linkText || !String(b.linkUrl || "").trim()) stop(`bookOnline item ${i + 1} needs a "title", "linkText" and "linkUrl".`); });
 }
+// Promotions: offers, "Did you know?" cards, news and partner adverts (content/site.json → "promotions").
+// Each card switches itself on and off by date in the visitor's browser (like notices), so a card can be
+// loaded weeks ahead and needs no publish to start or stop. "show": false switches a card off completely.
+const PROMO = C.promotions || { show: false, items: [] };
+const PROMO_TYPES = { offer: "Offer", didyouknow: "Did you know?", news: "News", advert: "Partner offer" };
+const PROMO_PAGES = ["home", "acupuncture", "contact"]; // the Offers page (/offers/) always lists every card that is on
+const PROMO_FOCUS = { top: "50% 15%", center: "50% 50%", bottom: "50% 85%" };
+if (PROMO.show !== false) {
+  if (!Array.isArray(PROMO.items)) stop("promotions.items must be a list [ ... ].");
+  ["homeTitle", "pageTitle", "pageIntro", "noneText"].forEach((k) => { if (!String(PROMO[k] || "").trim()) stop(`promotions needs a "${k}".`); });
+  if (PROMO.homeAutoplay !== undefined && !(Number.isInteger(PROMO.homeAutoplay) && PROMO.homeAutoplay >= 0 && PROMO.homeAutoplay <= 60)) stop(`promotions.homeAutoplay must be a whole number of seconds from 0 to 60 (0 = the carousel only moves when the visitor uses it).`);
+  const ids = new Set();
+  PROMO.items.forEach((p, i) => {
+    const w = `promotion ${i + 1} in promotions.items${p && p.title ? ` ("${p.title}")` : ""}`;
+    if (!p || typeof p !== "object") stop(`${w} is not written correctly.`);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(String(p.id || ""))) stop(`${w} needs an "id" in small letters, numbers and dashes, e.g. "spend-100" (it becomes the card's web address /offers/#spend-100).`);
+    if (ids.has(p.id)) stop(`${w}: the id "${p.id}" is used twice.`);
+    ids.add(p.id);
+    if (p.show === false) return;
+    if (!(p.type in PROMO_TYPES)) stop(`${w}: "type" must be one of ${Object.keys(PROMO_TYPES).map((t) => `"${t}"`).join(", ")}.`);
+    if (!String(p.title || "").trim()) stop(`${w} needs a "title".`);
+    if (!String(p.text || "").trim()) stop(`${w} needs a "text".`);
+    if (p.from && !isDate(p.from)) stop(`${w}: "from" must be a date written like "2026-12-01", or "" to start straight away.`);
+    if (p.until && !isDate(p.until)) stop(`${w}: "until" must be a date written like "2026-12-31", or "" for an ongoing card.`);
+    if (p.from && p.until && p.from > p.until) stop(`${w}: the "from" date is after the "until" date.`);
+    const hasText = !!String(p.buttonText || "").trim(), hasUrl = !!String(p.buttonUrl || "").trim();
+    if (hasText !== hasUrl) stop(`${w}: give both "buttonText" and "buttonUrl", or neither.`);
+    if (p.photo) needPhoto(p.photo, w);
+    if (p.photoFocus && !(p.photoFocus in PROMO_FOCUS)) stop(`${w}: "photoFocus" must be "top", "center" or "bottom".`);
+    if (p.pages !== undefined && (!Array.isArray(p.pages) || p.pages.some((x) => !PROMO_PAGES.includes(x)))) stop(`${w}: "pages" must be a list using ${PROMO_PAGES.map((x) => `"${x}"`).join(", ")}.`);
+  });
+}
+const PROMO_ON = PROMO.show !== false ? PROMO.items.filter((p) => p.show !== false) : [];
+// With no card switched on, the footer link and the sitemap entry are left out; /offers/ is still built
+// (the CMS preview and any old /offers/#id links use it) and shows the "noneText" message.
+// Featured cards (e.g. the ongoing offer) come first; otherwise the order in the file is kept.
+const promoOrder = (list) => [...list.filter((p) => p.featured), ...list.filter((p) => !p.featured)];
+const promoEnds = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+function promoCard(p, { full = false, imgSizes = "(max-width: 600px) 120px, (max-width: 1180px) 46vw, 380px" } = {}) {
+  const label = String(p.label || "").trim() || PROMO_TYPES[p.type];
+  const meta = [
+    p.until && p.showEndDate !== false ? `${icon("clock")}<span>${p.type === "offer" ? "Offer ends" : "Until"} ${esc(promoEnds(p.until))}</span>` : "",
+    !full && String(p.terms || "").trim() ? `<a href="/offers/#${esc(p.id)}">Terms apply</a>` : "",
+  ].filter(Boolean);
+  const btn = String(p.buttonUrl || "").trim();
+  const external = /^https?:\/\//.test(btn) && !btn.startsWith(SITE);
+  return `<article class="promo promo--${p.type}${p.featured ? " promo--featured" : ""}${p.photo ? "" : " promo--no-photo"}" id="${full ? esc(p.id) : `promo-${esc(p.id)}`}" data-from="${esc(p.from || "")}" data-until="${esc(p.until || "")}" hidden>
+  ${p.photo ? `<div class="promo__media">${photo(p.photo, p.photoAlt || "", imgSizes, `loading="lazy" style="object-position: ${PROMO_FOCUS[p.photoFocus || "center"]}"`)}</div>` : ""}
+  <div class="promo__body">
+    <span class="promo__badge">${esc(label)}</span>
+    <h3>${esc(p.title)}</h3>
+    <p>${esc(p.text)}</p>
+    ${meta.length ? `<p class="promo__meta">${meta.join('<span class="promo__dot" aria-hidden="true">·</span>')}</p>` : ""}
+    ${full && String(p.terms || "").trim() ? `<p class="promo__terms"><strong>Terms:</strong> ${esc(p.terms)}</p>` : ""}
+    ${btn ? `<a class="btn ${p.type === "offer" ? "btn--book" : "btn--outline"} promo__btn" href="${esc(btn)}"${external ? ' target="_blank" rel="noopener"' : ""}>${esc(p.buttonText)}</a>` : ""}
+  </div>
+</article>`;
+}
+// A row of cards for one page ("home", "acupuncture" or "contact"). It stays hidden until app.js finds
+// at least one card that is in date. On the home page it's a carousel holding every card that has
+// "home" in its pages: arrows, dots, swiping and arrow keys; it only moves by itself if
+// promotions.homeAutoplay is a number of seconds (and then pauses on hover, focus or touch, has a
+// pause button, and never moves for visitors who ask their device for reduced motion).
+const PROMO_AUTOPLAY = Math.max(0, Math.round(Number(PROMO.homeAutoplay) || 0));
+function promoSection(pageKey) {
+  const list = promoOrder(PROMO_ON.filter((p) => (p.pages || ["home"]).includes(pageKey)));
+  if (!list.length) return "";
+  const home = pageKey === "home";
+  const max = home ? 0 : 2;
+  const title = home ? PROMO.homeTitle : (PROMO.otherPagesTitle || PROMO.homeTitle);
+  return `<section class="section promos-section${home ? "" : " promos-section--slim"}" id="${home ? "offers" : "more-from-us"}" data-promos hidden>
+  <div class="wrap">
+    <div class="section-head"><div><h2>${esc(title)}</h2>${home && PROMO.homeText ? `<p>${esc(PROMO.homeText)}</p>` : ""}</div><a class="promos-section__all" href="/offers/">${esc(PROMO.seeAllText || "See all offers")} →</a></div>
+    ${home ? `<div class="promo-carousel" role="region" aria-roledescription="carousel" aria-label="${esc(PROMO.homeTitle)}"${PROMO_AUTOPLAY ? ` data-autoplay="${PROMO_AUTOPLAY}"` : ""}>
+    <div class="promos promos--carousel" data-max="0" tabindex="0" aria-live="${PROMO_AUTOPLAY ? "off" : "polite"}">
+${list.map((p) => promoCard(p, { imgSizes: "(max-width: 600px) 86vw, (max-width: 1180px) 46vw, 380px" })).join("\n")}
+    </div>
+    <div class="promo-carousel__controls" hidden>
+      ${PROMO_AUTOPLAY ? `<button class="promo-carousel__btn promo-carousel__pause" type="button" aria-label="Pause the offers">${icon("pause")}</button>` : ""}
+      <button class="promo-carousel__btn promo-carousel__prev" type="button" aria-label="Previous offer">${icon("chevLeft")}</button>
+      <div class="promo-carousel__dots"></div>
+      <button class="promo-carousel__btn promo-carousel__next" type="button" aria-label="Next offer">${icon("chevRight")}</button>
+    </div>
+    </div>` : `<div class="promos" data-max="${max}">
+${list.map((p) => promoCard(p)).join("\n")}
+    </div>`}
+  </div>
+</section>
+
+`;
+}
+const FOOTER_OFFERS = ((C.links || {}).everyPage || {}).footerOffers;
+
 const PARTNERS = C.vets.filter((v) => v.partner !== false).slice(0, 2);
 // Contact page: every piece of wording must be present (a missing label would leave a blank field).
 const CP = C.contactPage || stop("contactPage is missing.");
@@ -333,6 +430,7 @@ function footer() {
       <a ${href(LINK.footerFacebook)}>${esc(LINK.footerFacebook.text)}</a>
       ${MESSENGER ? `<a ${msgr}>${esc(LINK.footerMessenger.text)}</a>` : ""}${ADV.list.length ? `
       <a href="/advice/">${esc(ADV.settings.title)}</a>` : ""}
+      ${PROMO_ON.length && FOOTER_OFFERS && String(FOOTER_OFFERS.text || "").trim() ? `<a href="/offers/">${esc(FOOTER_OFFERS.text)}</a>` : ""}
       <a ${href(LINK.footerPrivacy)}>${esc(LINK.footerPrivacy.text)}</a>
       <button class="btn btn--ghost install-btn" type="button" hidden>${icon("download")}Install the app</button>
     </div>
@@ -666,7 +764,7 @@ function homePage() {
   </div>
 </section>
 
-<section class="section" id="acupuncture">
+${promoSection("home")}<section class="section" id="acupuncture">
   <div class="wrap">
     <div class="feature">
       <div class="feature__copy">
@@ -843,7 +941,7 @@ ${ac.faq.map((f, i) => `      <details${i === 0 ? " open" : ""}><summary>${esc(f
   </div>
 </section>
 
-<section class="cta-band">
+${promoSection("acupuncture")}<section class="cta-band">
   <div class="wrap">
     <div><h2>Wondering if acupuncture could help?</h2><p>${esc(clinic.name)} · ${esc(clinic.address.line1)}, ${esc(clinic.address.locality)} · ${esc(clinic.email)}</p></div>
     <div class="btn-row"><a class="btn btn--book btn--lg" ${href(ACU.bottomBook)}>${esc(ACU.bottomBook.text)}</a><a class="btn btn--ghost btn--lg" href="${tel}">${esc(ACU.bottomCall.text)} ${esc(clinic.phone)}</a></div>
@@ -909,8 +1007,36 @@ function contactPage() {
       <dl class="hours">${C.hours.map((h) => `<dt>${esc(h.days)}</dt><dd>${hoursText(h)}</dd>`).join("")}</dl>
     </aside>
   </div>
-</section>`;
+</section>
+
+${promoSection("contact")}`;
   return page({ title: `${CP.title} | ${clinic.name}`, description: `${CP.intro}`, pathName: "/contact/" }, main);
+}
+
+// /offers/ — every card that is switched on, with its full terms. Cards out of date are hidden by app.js;
+// if none are in date, the "noneText" message shows instead. Each card can be linked to as /offers/#<id>.
+function offersPage() {
+  const list = promoOrder(PROMO_ON);
+  const main = `<section class="page-hero page-hero--slim">
+  <div class="wrap">
+    <div class="page-hero__copy">
+      <span class="crumbs"><a href="/">Home</a> / ${esc(PROMO.pageTitle)}</span>
+      <h1>${esc(PROMO.pageTitle)}</h1>
+      <p>${esc(PROMO.pageIntro)}</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="promos promos--page" data-max="0">
+${list.map((p) => promoCard(p, { full: true, imgSizes: "(max-width: 600px) 92vw, (max-width: 1180px) 46vw, 380px" })).join("\n")}
+    </div>
+    <p class="promos-none" hidden>${esc(PROMO.noneText)} <a ${href(LINK.footerFacebook)}>${esc(LINK.footerFacebook.text)}</a></p>
+    ${PROMO.pageSmallPrint ? `<p class="promos-smallprint">${esc(PROMO.pageSmallPrint)}</p>` : ""}
+  </div>
+</section>`;
+  return page({ title: `${PROMO.pageTitle} | ${clinic.name}`, description: PROMO.pageIntro, pathName: "/offers/" }, main);
 }
 
 function contactThanksPage() {
@@ -1006,7 +1132,7 @@ self.addEventListener("fetch", (event) => {
 `;
 }
 
-const appJs = () => `// Small helpers: mobile menu, app install, offline support.
+const appJs = () => `// Small helpers: mobile menu, notices and promotions by date, app install, offline support.
 (function () {
   var btn = document.querySelector(".menu-btn");
   var nav = document.getElementById("mobile-nav");
@@ -1030,6 +1156,100 @@ const appJs = () => `// Small helpers: mobile menu, app install, offline support
       if (today >= n.getAttribute("data-from") && today <= n.getAttribute("data-until")) { n.hidden = false; any = true; }
     });
     if (any) box.hidden = false;
+  }
+
+  // Promotions (offers, "Did you know?", news, adverts): the same date check as notices. An empty
+  // data-from or data-until means "no start date" / "no end date". Each row shows at most data-max cards
+  // (0 = no limit) and stays hidden if none are in date. The CMS preview calls pawPromos(true) to show
+  // every card whatever its dates.
+  function pawPromos(all) {
+    var day;
+    try { day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+    catch (e) { var t = new Date(); day = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2); }
+    document.querySelectorAll(".promos").forEach(function (row) {
+      var max = parseInt(row.getAttribute("data-max"), 10) || 0, shown = 0;
+      row.querySelectorAll(".promo").forEach(function (p) {
+        var from = p.getAttribute("data-from"), until = p.getAttribute("data-until");
+        var on = all || ((!from || day >= from) && (!until || day <= until));
+        p.hidden = !(on && (!max || shown < max));
+        if (!p.hidden) shown++;
+      });
+      row.classList.remove("promos--0", "promos--1", "promos--2", "promos--3");
+      row.classList.add("promos--" + Math.min(shown, 3));
+      var section = row.closest("[data-promos]");
+      if (section) section.hidden = !shown;
+      var none = row.parentNode.querySelector(".promos-none");
+      if (none) none.hidden = !!shown;
+      var car = row.closest(".promo-carousel");
+      if (car) setupCarousel(car, row, shown);
+    });
+  }
+  window.pawPromos = pawPromos;
+
+  // The home-page carousel: a row that scrolls sideways (swipe on phones), with arrows and dots.
+  // One card on its own is shown wide, with no controls; the controls also hide when all cards fit.
+  function setupCarousel(car, row, shown) {
+    var ctl = car.querySelector(".promo-carousel__controls"), dots = car.querySelector(".promo-carousel__dots");
+    var prev = car.querySelector(".promo-carousel__prev"), next = car.querySelector(".promo-carousel__next"), pause = car.querySelector(".promo-carousel__pause");
+    var cards = [].filter.call(row.querySelectorAll(".promo"), function (p) { return !p.hidden; });
+    row.classList.toggle("is-carousel", shown > 1);
+    cards.forEach(function (c, i) { c.setAttribute("aria-roledescription", "slide"); c.setAttribute("aria-label", (i + 1) + " of " + cards.length); });
+    dots.innerHTML = "";
+    cards.forEach(function (c, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "promo-carousel__dot"; b.setAttribute("aria-label", "Show offer " + (i + 1) + " of " + cards.length);
+      b.addEventListener("click", function () { stop(); go(i); });
+      dots.appendChild(b);
+    });
+    function step() { return cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : row.clientWidth; }
+    function current() { return Math.round(row.scrollLeft / (step() || 1)); }
+    function atEnd() { return row.scrollLeft + row.clientWidth >= row.scrollWidth - 4; }
+    function go(i) { var n = Math.max(0, Math.min(cards.length - 1, i)); row.scrollTo({ left: cards[n].offsetLeft - cards[0].offsetLeft, behavior: reduce ? "auto" : "smooth" }); }
+    function update() {
+      var fits = row.scrollWidth <= row.clientWidth + 4;
+      ctl.hidden = shown < 2 || fits;
+      var cur = current(), perView = Math.max(1, Math.round(row.clientWidth / (step() || 1)));
+      [].forEach.call(dots.children, function (d, i) { d.setAttribute("aria-current", i >= cur && i < cur + perView ? "true" : "false"); });
+      prev.disabled = row.scrollLeft <= 4; next.disabled = atEnd();
+    }
+    var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    car.__api = { go: go, current: current, update: update, stop: function () { stop(); } };
+    if (!car.__wired) {
+      car.__wired = true;
+      var A = function () { return car.__api; };
+      prev.addEventListener("click", function () { A().stop(); A().go(A().current() - 1); });
+      next.addEventListener("click", function () { A().stop(); A().go(A().current() + 1); });
+      row.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight") { e.preventDefault(); A().stop(); A().go(A().current() + 1); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); A().stop(); A().go(A().current() - 1); }
+      });
+      var t; row.addEventListener("scroll", function () { clearTimeout(t); t = setTimeout(function () { A().update(); }, 80); }, { passive: true });
+      window.addEventListener("resize", function () { A().update(); });
+    }
+    // Moving by itself (only if switched on in the CMS): pauses while the pointer, keyboard focus or a
+    // finger is on it; the pause button stops it for good; any arrow, dot or swipe stops it too.
+    var secs = parseInt(car.getAttribute("data-autoplay"), 10) || 0, timer = null, held = false, stopped = false;
+    function stop() { stopped = true; clearInterval(timer); if (pause) { pause.setAttribute("aria-label", "Play the offers"); pause.innerHTML = car.__playIcon; } }
+    if (pause && !car.__pauseWired) {
+      car.__pauseWired = true; car.__pauseIcon = pause.innerHTML;
+      car.__playIcon = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 4 13 8-13 8z"/></svg>';
+      pause.addEventListener("click", function () { car.__api.toggle(); });
+      ["mouseenter", "focusin", "touchstart"].forEach(function (ev) { car.addEventListener(ev, function () { held = true; }, { passive: true }); });
+      ["mouseleave", "focusout"].forEach(function (ev) { car.addEventListener(ev, function () { held = false; }); });
+      row.addEventListener("touchend", function () { car.__api.stop(); }, { passive: true });
+    }
+    car.__api.toggle = function () { if (stopped) { stopped = false; pause.setAttribute("aria-label", "Pause the offers"); pause.innerHTML = car.__pauseIcon; start(); } else stop(); };
+    function start() { clearInterval(timer); if (!secs || reduce || stopped || shown < 2) return; timer = setInterval(function () { if (held || document.hidden) return; atEnd() ? go(0) : go(current() + 1); }, secs * 1000); }
+    if (pause) pause.hidden = !secs || reduce;
+    clearInterval(car.__timer); start(); car.__timer = timer;
+    row.scrollLeft = 0;
+    update();
+  }
+
+  if (document.querySelector(".promos")) {
+    pawPromos(!!window.__pawPromosAll); // set by the CMS preview when it asked before this script ran
+    // Opening /offers/#some-offer: scroll to it once it has been shown.
+    if (location.hash.length > 1) { var target = document.getElementById(location.hash.slice(1)); if (target && !target.hidden) target.scrollIntoView(); }
   }
 
   if ("serviceWorker" in navigator) {
@@ -1121,6 +1341,7 @@ write("acupuncture/index.html", acupuncturePage());
 write("privacy/index.html", privacyPage());
 write("contact/index.html", contactPage());
 write("contact/thanks/index.html", contactThanksPage());
+if (PROMO.show !== false) write("offers/index.html", offersPage());
 write("offline/index.html", simplePage("You're offline", `<h1>You're offline</h1><p>We can't load this page without an internet connection. You can still call us on <a href="${tel}">${esc(clinic.phone)}</a>.</p><p style="margin-top: 16px"><strong>Opening hours</strong><br>${C.hours.map((h) => `${esc(h.days)}: ${hoursText(h)}`).join("<br>")}</p>`, "/offline/"));
 write("404.html", simplePage("Page not found", `<h1>Page not found</h1><p>Sorry, that page doesn't exist. <a ${href(OTHER.notFoundHome)}>${esc(OTHER.notFoundHome.text)}</a> or <a ${href(OTHER.notFoundBook)}>${esc(OTHER.notFoundBook.text)}</a>.</p>`, "/404"));
 write("book/index.html", bookRedirect());
@@ -1132,7 +1353,7 @@ write("manifest.webmanifest", manifest());
 write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 // Sitemap: drafts are never listed (they are only on the preview site, marked "noindex").
 const advPublished = ADV.list.filter((a) => !a.draft);
-const sitemapUrls = [["/"], ["/acupuncture/"], ["/contact/"], ["/privacy/"],
+const sitemapUrls = [["/"], ["/acupuncture/"], ["/contact/"], ...(PROMO_ON.length ? [["/offers/"]] : []), ["/privacy/"],
   ...(advPublished.length ? [["/advice/", advPublished.map((a) => a.updated).sort().pop()]] : []),
   ...advPublished.map((a) => [a.url, a.updated])];
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(([u, d]) => `  <url><loc>${SITE}${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
@@ -1149,7 +1370,7 @@ write("_headers", `/sw.js
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 `);
 
-const precache = ["/", "/acupuncture/", "/contact/", "/privacy/", "/offline/", `/styles.css?v=${ASSET_V}`, `/app.js?v=${ASSET_V}`, "/manifest.webmanifest",
+const precache = ["/", "/acupuncture/", "/contact/", ...(PROMO.show !== false ? ["/offers/"] : []), "/privacy/", "/offline/", `/styles.css?v=${ASSET_V}`, `/app.js?v=${ASSET_V}`, "/manifest.webmanifest",
   ...walk(path.join(OUT, "assets")).filter((f) => !f.endsWith(".txt") && !f.endsWith(".jpg") && !f.startsWith("img/") && !f.endsWith(".gitkeep")).map((f) => "/assets/" + f)];
 // Photos are left out of the preload above to keep each new visitor's download small (Netlify bandwidth);
 // the service worker still saves each photo the first time it is shown, so viewed pages work offline.
